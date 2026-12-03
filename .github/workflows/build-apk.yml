@@ -71,7 +71,7 @@ jobs:
           import xml.etree.ElementTree as ET
 
           target_compile_sdk = 37
-          target_min_sdk = 23
+          target_min_sdk = 24
           target_sdk_version = 36
           target_version_code = 2
           target_version_name = '1.1'
@@ -89,6 +89,7 @@ jobs:
           if os.path.exists(app_gradle):
               asrc = open(app_gradle, 'r', encoding='utf-8').read()
               asrc = re.sub(r'(compileSdk\s*=?\s*)\d+', rf'\g<1>{target_compile_sdk}', asrc)
+              asrc = re.sub(r'(minSdk\s*=?\s*)\d+', rf'\g<1>{target_min_sdk}', asrc)
               asrc = re.sub(r'(targetSdk\s*=?\s*)\d+', rf'\g<1>{target_sdk_version}', asrc)
               asrc = re.sub(r'(versionCode\s*=?\s*)\d+', rf'\g<1>{target_version_code}', asrc)
               asrc = re.sub(r'(versionName\s*=?\s*)["\'][^"\']+["\']', rf'\g<1>"{target_version_name}"', asrc)
@@ -365,126 +366,4 @@ jobs:
                               '    }\n\n'
                               '    @Override\n'
                               '    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {\n'
-                              '        super.onRequestPermissionsResult(requestCode, permissions, grantResults);\n'
-                              '        if (requestCode == BEAMCALL_MEDIA_PERMISSION_CODE && pendingWebPermissionRequest != null) {\n'
-                              '            PermissionRequest req = pendingWebPermissionRequest;\n'
-                              '            pendingWebPermissionRequest = null;\n'
-                              '            boolean allGranted = grantResults.length > 0;\n'
-                              '            for (int r : grantResults) {\n'
-                              '                if (r != PackageManager.PERMISSION_GRANTED) {\n'
-                              '                    allGranted = false;\n'
-                              '                    break;\n'
-                              '                }\n'
-                              '            }\n'
-                              '            try {\n'
-                              '                if (allGranted) {\n'
-                              '                    req.grant(req.getResources());\n'
-                              '                } else {\n'
-                              '                    req.deny();\n'
-                              '                }\n'
-                              '            } catch (IllegalStateException ignored) {\n'
-                              '            }\n'
-                              '        }\n'
-                              '    }\n'
-                          )
-                          idx = src.rfind('}')
-                          src = src[:idx] + override_block + src[idx:]
-                          open(p, 'w', encoding='utf-8').write(src)
-                  elif fname == 'MainActivity.kt':
-                      p = os.path.join(dirpath, fname)
-                      src = open(p, 'r', encoding='utf-8').read()
-                      if 'onPermissionRequest' not in src:
-                          imports = (
-                              'import android.Manifest\n'
-                              'import android.content.pm.PackageManager\n'
-                              'import android.webkit.PermissionRequest\n'
-                              'import androidx.core.app.ActivityCompat\n'
-                              'import androidx.core.content.ContextCompat\n'
-                              'import com.getcapacitor.BridgeWebChromeClient\n'
-                          )
-                          src = src.replace(
-                              'import com.getcapacitor.BridgeActivity',
-                              imports + 'import com.getcapacitor.BridgeActivity',
-                              1,
-                          )
-                          override_block = (
-                              '\n    private val beamcallMediaPermissionCode = 8042\n'
-                              '    private var pendingWebPermissionRequest: PermissionRequest? = null\n'
-                              '    private var chromeClientConfigured = false\n\n'
-                              '    override fun onStart() {\n'
-                              '        super.onStart()\n'
-                              '        val activeBridge = this.bridge ?: return\n'
-                              '        if (!chromeClientConfigured && activeBridge.webView != null) {\n'
-                              '            chromeClientConfigured = true\n'
-                              '            activeBridge.webView.webChromeClient = object : BridgeWebChromeClient(activeBridge) {\n'
-                              '                override fun onPermissionRequest(request: PermissionRequest) {\n'
-                              '                    runOnUiThread {\n'
-                              '                        val needed = mutableListOf<String>()\n'
-                              '                        for (res in request.resources) {\n'
-                              '                            if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {\n'
-                              '                                needed.add(Manifest.permission.CAMERA)\n'
-                              '                            }\n'
-                              '                            if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {\n'
-                              '                                needed.add(Manifest.permission.RECORD_AUDIO)\n'
-                              '                            }\n'
-                              '                        }\n'
-                              '                        if (needed.isEmpty()) {\n'
-                              '                            try {\n'
-                              '                                request.grant(request.resources)\n'
-                              '                            } catch (_: IllegalStateException) {\n'
-                              '                            }\n'
-                              '                        } else {\n'
-                              '                            pendingWebPermissionRequest = request\n'
-                              '                            ActivityCompat.requestPermissions(this@MainActivity, needed.toTypedArray(), beamcallMediaPermissionCode)\n'
-                              '                        }\n'
-                              '                    }\n'
-                              '                }\n\n'
-                              '                override fun onPermissionRequestCanceled(request: PermissionRequest) {\n'
-                              '                    super.onPermissionRequestCanceled(request)\n'
-                              '                    if (pendingWebPermissionRequest == request) {\n'
-                              '                        pendingWebPermissionRequest = null\n'
-                              '                    }\n'
-                              '                }\n'
-                              '            }\n'
-                              '        }\n'
-                              '    }\n\n'
-                              '    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {\n'
-                              '        super.onRequestPermissionsResult(requestCode, permissions, grantResults)\n'
-                              '        if (requestCode == beamcallMediaPermissionCode) {\n'
-                              '            val req = pendingWebPermissionRequest ?: return\n'
-                              '            pendingWebPermissionRequest = null\n'
-                              '            try {\n'
-                              '                if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {\n'
-                              '                    req.grant(req.getResources())\n'
-                              '                } else {\n'
-                              '                    req.deny()\n'
-                              '                }\n'
-                              '            } catch (_: IllegalStateException) {\n'
-                              '            }\n'
-                              '        }\n'
-                              '    }\n'
-                          )
-                          idx = src.rfind('}')
-                          src = src[:idx] + override_block + src[idx:]
-                          open(p, 'w', encoding='utf-8').write(src)
-          PYEOF
-          npx cap sync android
-
-      - name: Build Android Debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          for attempt in 1 2 3; do
-            echo "Gradle build attempt $attempt..."
-            if ./gradlew assembleDebug --no-daemon; then
-              exit 0
-            fi
-            sleep 5
-          done
-          exit 1
-
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: beamcall-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+                          
