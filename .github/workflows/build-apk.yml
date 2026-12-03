@@ -75,6 +75,7 @@ jobs:
           target_sdk_version = 36
           target_version_code = 2
           target_version_name = '1.1'
+          kotlin_ver = '2.0.21'
 
           variables_gradle = 'android/variables.gradle'
           if os.path.exists(variables_gradle):
@@ -97,17 +98,36 @@ jobs:
           if os.path.exists(root_gradle):
               gsrc = open(root_gradle, 'r', encoding='utf-8').read()
               if 'org.jetbrains.kotlin:kotlin-gradle-plugin' not in gsrc:
-                  target = "classpath 'com.android.tools.build:gradle:"
-                  if target in gsrc:
-                      lines = gsrc.splitlines()
-                      new_lines = []
-                      added = False
-                      for line in lines:
-                          new_lines.append(line)
-                          if not added and target in line:
-                              new_lines.append("        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'")
-                              added = True
-                      open(root_gradle, 'w', encoding='utf-8').write('\n'.join(new_lines) + '\n')
+                  gsrc_new = re.sub(
+                      r"(classpath\s+['\"]com\.android\.tools\.build:gradle:[^'\"]+['\"])",
+                      rf"\1\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:{kotlin_ver}'",
+                      gsrc,
+                      count=1,
+                  )
+                  if gsrc_new == gsrc and 'dependencies {' in gsrc:
+                      gsrc_new = gsrc.replace(
+                          'dependencies {',
+                          f"dependencies {{\n        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:{kotlin_ver}'",
+                          1,
+                      )
+                  gsrc = gsrc_new
+
+              if 'plugins {' in gsrc and 'org.jetbrains.kotlin.android' not in gsrc:
+                  gsrc_new = re.sub(
+                      r"(id\s+['\"]com\.android\.application['\"][^)\n]*\)\s+apply\s+false)",
+                      rf"\1\n    id 'org.jetbrains.kotlin.android' version '{kotlin_ver}' apply false",
+                      gsrc,
+                      count=1,
+                  )
+                  if gsrc_new == gsrc:
+                      gsrc_new = gsrc.replace(
+                          'plugins {',
+                          f"plugins {{\n    id 'org.jetbrains.kotlin.android' version '{kotlin_ver}' apply false",
+                          1,
+                      )
+                  gsrc = gsrc_new
+
+              open(root_gradle, 'w', encoding='utf-8').write(gsrc)
 
           gradle_candidates = glob.glob('node_modules/@capacitor/*/android/build.gradle') + [
               'android/capacitor-cordova-android-plugins/build.gradle'
@@ -119,11 +139,19 @@ jobs:
               src = open(gpath, 'r', encoding='utf-8').read()
               changed = False
 
-              if 'kotlin-android' in gpath and "apply plugin: 'kotlin-android'" not in src and "org.jetbrains.kotlin.android" not in src:
+              needs_kotlin = ('kotlin-android' in gpath) or ('kotlin {' in src)
+              if needs_kotlin and "apply plugin: 'kotlin-android'" not in src and "org.jetbrains.kotlin.android" not in src:
                   if "apply plugin: 'com.android.library'" in src:
                       src = src.replace(
                           "apply plugin: 'com.android.library'",
                           "apply plugin: 'com.android.library'\napply plugin: 'kotlin-android'",
+                          1,
+                      )
+                      changed = True
+                  elif "id 'com.android.library'" in src:
+                      src = src.replace(
+                          "id 'com.android.library'",
+                          "id 'com.android.library'\n    id 'kotlin-android'",
                           1,
                       )
                       changed = True
@@ -427,7 +455,7 @@ jobs:
                               '            pendingWebPermissionRequest = null\n'
                               '            try {\n'
                               '                if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {\n'
-                              '                    req.grant(req.resources)\n'
+                              '                    req.grant(req.getResources())\n'
                               '                } else {\n'
                               '                    req.deny()\n'
                               '                }\n'
