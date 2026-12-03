@@ -68,6 +68,7 @@ jobs:
           import glob
           import os
           import re
+          import textwrap
           import xml.etree.ElementTree as ET
 
           target_compile_sdk = 37
@@ -299,71 +300,204 @@ jobs:
 
           tree.write(manifest_path, encoding='utf-8', xml_declaration=True)
 
+          java_override_block = textwrap.dedent("""
+              private static final int BEAMCALL_MEDIA_PERMISSION_CODE = 8042;
+              private PermissionRequest pendingWebPermissionRequest = null;
+              private boolean chromeClientConfigured = false;
+
+              @Override
+              public void onStart() {
+                  super.onStart();
+                  if (!chromeClientConfigured && this.bridge != null && this.bridge.getWebView() != null) {
+                      chromeClientConfigured = true;
+                      this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                          @Override
+                          public void onPermissionRequest(final PermissionRequest request) {
+                              runOnUiThread(() -> {
+                                  List<String> needed = new ArrayList<>();
+                                  for (String res : request.getResources()) {
+                                      if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                          needed.add(Manifest.permission.CAMERA);
+                                      }
+                                      if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res) && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                          needed.add(Manifest.permission.RECORD_AUDIO);
+                                      }
+                                  }
+                                  if (needed.isEmpty()) {
+                                      try {
+                                          request.grant(request.getResources());
+                                      } catch (IllegalStateException ignored) {
+                                      }
+                                  } else {
+                                      pendingWebPermissionRequest = request;
+                                      ActivityCompat.requestPermissions(MainActivity.this, needed.toArray(new String[0]), BEAMCALL_MEDIA_PERMISSION_CODE);
+                                  }
+                              });
+                          }
+
+                          @Override
+                          public void onPermissionRequestCanceled(PermissionRequest request) {
+                              super.onPermissionRequestCanceled(request);
+                              if (pendingWebPermissionRequest == request) {
+                                  pendingWebPermissionRequest = null;
+                              }
+                          }
+                      });
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+                  if (requestCode == BEAMCALL_MEDIA_PERMISSION_CODE && pendingWebPermissionRequest != null) {
+                      PermissionRequest req = pendingWebPermissionRequest;
+                      pendingWebPermissionRequest = null;
+                      boolean allGranted = grantResults.length > 0;
+                      for (int r : grantResults) {
+                          if (r != PackageManager.PERMISSION_GRANTED) {
+                              allGranted = false;
+                              break;
+                          }
+                      }
+                      try {
+                          if (allGranted) {
+                              req.grant(req.getResources());
+                          } else {
+                              req.deny();
+                          }
+                      } catch (IllegalStateException ignored) {
+                      }
+                  }
+              }
+          """)
+
+          kotlin_override_block = textwrap.dedent("""
+              private val beamcallMediaPermissionCode = 8042
+              private var pendingWebPermissionRequest: PermissionRequest? = null
+              private var chromeClientConfigured = false
+
+              override fun onStart() {
+                  super.onStart()
+                  val activeBridge = this.bridge ?: return
+                  if (!chromeClientConfigured && activeBridge.webView != null) {
+                      chromeClientConfigured = true
+                      activeBridge.webView.webChromeClient = object : BridgeWebChromeClient(activeBridge) {
+                          override fun onPermissionRequest(request: PermissionRequest) {
+                              runOnUiThread {
+                                  val needed = mutableListOf<String>()
+                                  for (res in request.resources) {
+                                      if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                          needed.add(Manifest.permission.CAMERA)
+                                      }
+                                      if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                          needed.add(Manifest.permission.CAMERA)
+                                      }
+                                      if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                          needed.add(Manifest.permission.RECORD_AUDIO)
+                                      }
+                                  }
+                                  if (needed.isEmpty()) {
+                                      try {
+                                          request.grant(request.getResources())
+                                      } catch (_: IllegalStateException) {
+                                      }
+                                  } else {
+                                      pendingWebPermissionRequest = request
+                                      ActivityCompat.requestPermissions(this@MainActivity, needed.toTypedArray(), beamcallMediaPermissionCode)
+                                  }
+                              }
+                          }
+
+                          override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                              super.onPermissionRequestCanceled(request)
+                              if (pendingWebPermissionRequest == request) {
+                                  pendingWebPermissionRequest = null
+                              }
+                          }
+                      }
+                  }
+              }
+
+              override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+                  if (requestCode == beamcallMediaPermissionCode) {
+                      val req = pendingWebPermissionRequest ?: return
+                      pendingWebPermissionRequest = null
+                      try {
+                          if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+                              req.grant(req.getResources())
+                          } else {
+                              req.deny()
+                          }
+                      } catch (_: IllegalStateException) {
+                      }
+                  }
+              }
+          """)
+
           for dirpath, _, filenames in os.walk('android/app/src/main/java'):
               for fname in filenames:
                   if fname == 'MainActivity.java':
                       p = os.path.join(dirpath, fname)
                       src = open(p, 'r', encoding='utf-8').read()
                       if 'onPermissionRequest' not in src:
-                          imports = (
-                              'import android.Manifest;\n'
-                              'import android.content.pm.PackageManager;\n'
-                              'import android.webkit.PermissionRequest;\n'
-                              'import androidx.annotation.NonNull;\n'
-                              'import androidx.core.app.ActivityCompat;\n'
-                              'import androidx.core.content.ContextCompat;\n'
-                              'import com.getcapacitor.BridgeWebChromeClient;\n'
-                              'import java.util.ArrayList;\n'
-                              'import java.util.List;\n'
-                          )
+                          imports = textwrap.dedent("""
+                              import android.Manifest;
+                              import android.content.pm.PackageManager;
+                              import android.webkit.PermissionRequest;
+                              import androidx.annotation.NonNull;
+                              import androidx.core.app.ActivityCompat;
+                              import androidx.core.content.ContextCompat;
+                              import com.getcapacitor.BridgeWebChromeClient;
+                              import java.util.ArrayList;
+                              import java.util.List;
+                          """)
                           src = src.replace(
                               'import com.getcapacitor.BridgeActivity;',
                               imports + 'import com.getcapacitor.BridgeActivity;',
                               1,
                           )
-                          override_block = (
-                              '\n    private static final int BEAMCALL_MEDIA_PERMISSION_CODE = 8042;\n'
-                              '    private PermissionRequest pendingWebPermissionRequest = null;\n'
-                              '    private boolean chromeClientConfigured = false;\n\n'
-                              '    @Override\n'
-                              '    public void onStart() {\n'
-                              '        super.onStart();\n'
-                              '        if (!chromeClientConfigured && this.bridge != null && this.bridge.getWebView() != null) {\n'
-                              '            chromeClientConfigured = true;\n'
-                              '            this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {\n'
-                              '                @Override\n'
-                              '                public void onPermissionRequest(final PermissionRequest request) {\n'
-                              '                    runOnUiThread(() -> {\n'
-                              '                        List<String> needed = new ArrayList<>();\n'
-                              '                        for (String res : request.getResources()) {\n'
-                              '                            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {\n'
-                              '                                needed.add(Manifest.permission.CAMERA);\n'
-                              '                            }\n'
-                              '                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res) && ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {\n'
-                              '                                needed.add(Manifest.permission.RECORD_AUDIO);\n'
-                              '                            }\n'
-                              '                        }\n'
-                              '                        if (needed.isEmpty()) {\n'
-                              '                            try {\n'
-                              '                                request.grant(request.getResources());\n'
-                              '                            } catch (IllegalStateException ignored) {\n'
-                              '                            }\n'
-                              '                        } else {\n'
-                              '                            pendingWebPermissionRequest = request;\n'
-                              '                            ActivityCompat.requestPermissions(MainActivity.this, needed.toArray(new String[0]), BEAMCALL_MEDIA_PERMISSION_CODE);\n'
-                              '                        }\n'
-                              '                    });\n'
-                              '                }\n\n'
-                              '                @Override\n'
-                              '                public void onPermissionRequestCanceled(PermissionRequest request) {\n'
-                              '                    super.onPermissionRequestCanceled(request);\n'
-                              '                    if (pendingWebPermissionRequest == request) {\n'
-                              '                        pendingWebPermissionRequest = null;\n'
-                              '                    }\n'
-                              '                }\n'
-                              '            });\n'
-                              '        }\n'
-                              '    }\n\n'
-                              '    @Override\n'
-                              '    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {\n'
-                          
+                          idx = src.rfind('}')
+                          src = src[:idx] + java_override_block + src[idx:]
+                          open(p, 'w', encoding='utf-8').write(src)
+                  elif fname == 'MainActivity.kt':
+                      p = os.path.join(dirpath, fname)
+                      src = open(p, 'r', encoding='utf-8').read()
+                      if 'onPermissionRequest' not in src:
+                          imports = textwrap.dedent("""
+                              import android.Manifest
+                              import android.content.pm.PackageManager
+                              import android.webkit.PermissionRequest
+                              import androidx.core.app.ActivityCompat
+                              import androidx.core.content.ContextCompat
+                              import com.getcapacitor.BridgeWebChromeClient
+                          """)
+                          src = src.replace(
+                              'import com.getcapacitor.BridgeActivity',
+                              imports + 'import com.getcapacitor.BridgeActivity',
+                              1,
+                          )
+                          idx = src.rfind('}')
+                          src = src[:idx] + kotlin_override_block + src[idx:]
+                          open(p, 'w', encoding='utf-8').write(src)
+          PYEOF
+          npx cap sync android
+
+      - name: Build Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt..."
+            if ./gradlew assembleDebug --no-daemon; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: beamcall-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
