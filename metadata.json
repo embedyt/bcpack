@@ -1,0 +1,11 @@
+{
+  "name": "Remix BeamCall",
+  "description": "Camera-first 8-digit BeamID voice and video calling app with WebRTC signaling, contacts, and offline call logs.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
