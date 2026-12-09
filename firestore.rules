@@ -1,0 +1,308 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLookupId(id) {
+      return id is string && id.size() >= 10 && id.size() <= 140 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBeamId(id) {
+      return id is string && id.size() == 8 && id.matches('^[0-9]{8}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidAvatarDataUrl(val) {
+      return val is string
+        && val.size() <= 32768
+        && (val == '' || val.matches('^data:image/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$'));
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'beamId', 'displayName', 'avatarId', 'anonymousMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'beamId', 'displayName', 'avatarId', 'photoUrl', 'anonymousMode', 'streamerMode', 'silentMode', 'lastBeamIdChangeAt', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 1 && data.email.size() <= 160
+        && isValidBeamId(data.beamId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 40
+        && (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 512))
+        && data.anonymousMode is bool
+        && (!('streamerMode' in data) || data.streamerMode is bool)
+        && (!('silentMode' in data) || data.silentMode is bool)
+        && (!('lastBeamIdChangeAt' in data) || data.lastBeamIdChangeAt == null || data.lastBeamIdChangeAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBeamDirectory(data) {
+      return data.keys().hasAll(['uid', 'beamId', 'displayName', 'avatarId', 'anonymousMode', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'beamId', 'displayName', 'avatarId', 'anonymousMode', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+        && isValidBeamId(data.beamId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 40
+        && data.anonymousMode is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'name', 'beamId', 'avatarId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'name', 'beamId', 'avatarId', 'avatarDataUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isValidBeamId(data.beamId)
+        && data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 40
+        && (!('avatarDataUrl' in data) || isValidAvatarDataUrl(data.avatarDataUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockedNumber(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'beamId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'beamId', 'label', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid == request.auth.uid
+        && isValidBeamId(data.beamId)
+        && (!('label' in data) || (data.label is string && data.label.size() <= 60))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBlockedLookup(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'blockedBeamId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'blockedBeamId', 'createdAt'])
+        && isValidLookupId(data.id)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid == request.auth.uid
+        && isValidBeamId(data.blockedBeamId)
+        && data.createdAt is timestamp;
+    }
+
+    function isCallerBlockedLookupRead(lookupId) {
+      return exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+        && lookupId.matches('^.+_' + get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.beamId + '$')
+        && (resource == null || existing().blockedBeamId == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.beamId);
+    }
+
+    function isValidFcmTokenRecord(data) {
+      return data.keys().hasAll(['uid', 'tokens', 'platform', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'beamId', 'tokens', 'platform', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid
+        && (!('beamId' in data) || isValidBeamId(data.beamId))
+        && data.tokens is list && data.tokens.size() >= 1 && data.tokens.size() <= 5
+        && data.platform in ['android', 'ios', 'web']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCallHistory(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'peerBeamId', 'peerName', 'peerAvatarId', 'direction', 'callType', 'status', 'durationSec', 'startedAt', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'peerBeamId', 'peerName', 'peerAvatarId', 'direction', 'callType', 'status', 'durationSec', 'startedAt', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid == request.auth.uid
+        && isValidBeamId(data.peerBeamId)
+        && data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 60
+        && data.peerAvatarId is string && data.peerAvatarId.size() >= 1 && data.peerAvatarId.size() <= 40
+        && data.direction in ['incoming', 'outgoing']
+        && data.callType in ['audio', 'video']
+        && data.status in ['completed', 'missed', 'declined', 'cancelled']
+        && data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.startedAt is number && data.startedAt >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCandidateMap(cand) {
+      return cand is map
+        && cand.keys().hasAll(['candidate'])
+        && cand.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex'])
+        && cand.candidate is string && cand.candidate.size() <= 2048
+        && (!('sdpMid' in cand) || cand.sdpMid == null || (cand.sdpMid is string && cand.sdpMid.size() <= 64))
+        && (!('sdpMLineIndex' in cand) || cand.sdpMLineIndex == null || (cand.sdpMLineIndex is int && cand.sdpMLineIndex >= 0 && cand.sdpMLineIndex <= 32));
+    }
+
+    function isValidCallSignal(data) {
+      return data.keys().hasAll(['id', 'callId', 'fromUid', 'toUid', 'fromBeamId', 'toBeamId', 'callerName', 'callerAvatarId', 'callType', 'signalType', 'createdAt'])
+        && data.keys().hasOnly(['id', 'callId', 'fromUid', 'toUid', 'fromBeamId', 'toBeamId', 'callerName', 'callerAvatarId', 'callType', 'signalType', 'sdp', 'candidate', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.callId)
+        && data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 && data.fromUid == request.auth.uid
+        && data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128
+        && isValidBeamId(data.fromBeamId)
+        && isValidBeamId(data.toBeamId)
+        && data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 60
+        && data.callerAvatarId is string && data.callerAvatarId.size() >= 1 && data.callerAvatarId.size() <= 40
+        && data.callType in ['audio', 'video']
+        && data.signalType in ['offer', 'answer', 'ice', 'ringing', 'decline', 'hangup', 'blocked']
+        && (!('sdp' in data) || (data.sdp is string && data.sdp.size() <= 30000))
+        && (!('candidate' in data) || isValidCandidateMap(data.candidate))
+        && data.createdAt is timestamp;
+    }
+
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().beamId == existing().beamId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarId', 'photoUrl', 'anonymousMode', 'streamerMode', 'silentMode', 'updatedAt']))
+          || (incoming().beamId != existing().beamId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['beamId', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /beam_directory/{beamId} {
+      allow get: if isSignedIn() && isValidBeamId(beamId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidBeamId(beamId)
+        && isValidBeamDirectory(incoming())
+        && incoming().beamId == beamId
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidBeamId(beamId)
+        && isValidBeamDirectory(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().beamId == beamId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarId', 'anonymousMode', 'updatedAt']);
+      allow delete: if isValidBeamId(beamId) && isSignedIn() && existing().uid == request.auth.uid;
+    }
+
+    match /contacts/{contactId} {
+      allow get: if isValidId(contactId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(contactId)
+        && isValidContact(incoming())
+        && incoming().id == contactId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(contactId)
+        && isValidContact(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'beamId', 'avatarId', 'avatarDataUrl', 'updatedAt']);
+      allow delete: if isValidId(contactId) && isSignedIn() && resource != null && existing().ownerUid == request.auth.uid;
+    }
+
+    match /blocked_numbers/{blockId} {
+      allow get: if isValidId(blockId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(blockId)
+        && isValidBlockedNumber(incoming())
+        && incoming().id == blockId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(blockId) && isSignedIn() && resource != null && existing().ownerUid == request.auth.uid;
+    }
+
+    match /blocked_lookup/{lookupId} {
+      allow get: if isSignedIn()
+        && isValidLookupId(lookupId)
+        && ((resource != null && existing().ownerUid == request.auth.uid) || isCallerBlockedLookupRead(lookupId));
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidLookupId(lookupId)
+        && isValidBlockedLookup(incoming())
+        && incoming().id == lookupId
+        && lookupId == incoming().ownerUid + '_' + incoming().blockedBeamId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidLookupId(lookupId) && isSignedIn() && resource != null && existing().ownerUid == request.auth.uid;
+    }
+
+    match /fcm_tokens/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidFcmTokenRecord(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidFcmTokenRecord(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId) && resource != null;
+    }
+
+    match /call_history/{callId} {
+      allow get: if isValidId(callId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(callId)
+        && isValidCallHistory(incoming())
+        && incoming().id == callId
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(callId)
+        && isValidCallHistory(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['peerName']);
+      allow delete: if isValidId(callId) && isSignedIn() && resource != null && existing().ownerUid == request.auth.uid;
+    }
+
+    match /call_signals/{signalId} {
+      allow get: if isValidId(signalId) && isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(signalId)
+        && isValidCallSignal(incoming())
+        && incoming().id == signalId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/beam_directory/$(incoming().toBeamId));
+      allow update: if false;
+      allow delete: if isValidId(signalId) && isSignedIn() && resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+  }
+}

@@ -1,0 +1,401 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Authenticated caller profile including Google email, avatar, and 8-digit BeamID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "beamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "anonymousMode": {
+          "type": "boolean"
+        },
+        "streamerMode": {
+          "type": "boolean"
+        },
+        "silentMode": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "beamId", "displayName", "avatarId", "anonymousMode", "createdAt", "updatedAt"]
+    },
+    "BeamDirectoryEntry": {
+      "title": "BeamDirectoryEntry",
+      "description": "Non-PII directory lookup mapping an 8-digit BeamID to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "beamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "anonymousMode": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "beamId", "displayName", "avatarId", "anonymousMode", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Saved contact owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "beamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "avatarId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "avatarDataUrl": {
+          "type": "string",
+          "maxLength": 32768
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "name", "beamId", "avatarId", "createdAt", "updatedAt"]
+    },
+    "CallHistory": {
+      "title": "CallHistory",
+      "description": "Call log entry stored in Firestore and cached in IndexedDB.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "peerBeamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "peerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "peerAvatarId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["incoming", "outgoing"]
+        },
+        "callType": {
+          "type": "string",
+          "enum": ["audio", "video"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "missed", "declined", "cancelled"]
+        },
+        "durationSec": {
+          "type": "integer"
+        },
+        "startedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "peerBeamId", "peerName", "peerAvatarId", "direction", "callType", "status", "durationSec", "startedAt", "createdAt"]
+    },
+    "CallSignal": {
+      "title": "CallSignal",
+      "description": "Ephemeral WebRTC signaling message.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fromBeamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "toBeamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "callerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "callerAvatarId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "callType": {
+          "type": "string",
+          "enum": ["audio", "video"]
+        },
+        "signalType": {
+          "type": "string",
+          "enum": ["offer", "answer", "ice", "ringing", "decline", "hangup", "blocked"]
+        },
+        "sdp": {
+          "type": "string",
+          "maxLength": 30000
+        },
+        "candidate": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "callId", "fromUid", "toUid", "fromBeamId", "toBeamId", "callerName", "callerAvatarId", "callType", "signalType", "createdAt"]
+    },
+    "BlockedNumber": {
+      "title": "BlockedNumber",
+      "description": "Blocked 8-digit BeamID entry owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "beamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "beamId", "createdAt"]
+    },
+    "BlockedLookup": {
+      "title": "BlockedLookup",
+      "description": "Zero-PII block status lookup allowing a caller to verify if a target UID blocked their own BeamID.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 140,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "blockedBeamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "blockedBeamId", "createdAt"]
+    },
+    "FcmTokenRecord": {
+      "title": "FcmTokenRecord",
+      "description": "Owner-only FCM device token registration list for incoming call push notifications.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "beamId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^[0-9]{8}$"
+        },
+        "tokens": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "string"
+          }
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "ios", "web"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "tokens", "platform", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Owner-only caller profile storing Google email, avatar, and 8-digit BeamID."
+    },
+    "/beam_directory/{beamId}": {
+      "schema": { "$ref": "#/entities/BeamDirectoryEntry" },
+      "description": "Direct single-doc BeamID lookup table."
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "User-owned contacts."
+    },
+    "/call_history/{callId}": {
+      "schema": { "$ref": "#/entities/CallHistory" },
+      "description": "User-owned call history."
+    },
+    "/call_signals/{signalId}": {
+      "schema": { "$ref": "#/entities/CallSignal" },
+      "description": "Ephemeral WebRTC signaling rows."
+    },
+    "/blocked_numbers/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockedNumber" },
+      "description": "User-owned blocked 8-digit BeamIDs."
+    },
+    "/blocked_lookup/{lookupId}": {
+      "schema": { "$ref": "#/entities/BlockedLookup" },
+      "description": "Zero-PII block lookup indexed by {ownerUid}_{blockedBeamId}."
+    },
+    "/fcm_tokens/{userId}": {
+      "schema": { "$ref": "#/entities/FcmTokenRecord" },
+      "description": "Owner-only FCM token registration records read server-side by the Render push backend."
+    }
+  }
+}

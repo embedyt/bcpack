@@ -1,0 +1,144 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #EEF3FA;
+    color: #1A1D21;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #0B111B;
+    color: #F1F5F9;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  .safe-top {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+
+  .safe-bottom {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+}
+
+@keyframes duo-pulse-ring {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes beam-gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes beam-shimmer-drift {
+  0% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(6%, 5%, 0) scale(1.06);
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+    opacity: 0.72;
+  }
+}
+
+.animate-duo-ring {
+  animation: duo-pulse-ring 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-duo-ring-delayed {
+  animation: duo-pulse-ring 2.1s cubic-bezier(0.16, 1, 0.3, 1) 0.7s infinite;
+}
+
+.beam-gradient-blue {
+  background: linear-gradient(135deg, #0b1c3a 0%, #154494 35%, #1a73e8 68%, #0e2a5c 100%);
+  background-size: 260% 260%;
+  animation: beam-gradient-flow 5.5s ease-in-out infinite;
+}
+
+.beam-gradient-green {
+  background: linear-gradient(135deg, #082919 0%, #0f6b3e 36%, #24a862 68%, #0b3d25 100%);
+  background-size: 260% 260%;
+  animation: beam-gradient-flow 5.5s ease-in-out infinite;
+}
+
+.beam-gradient-orange {
+  background: linear-gradient(135deg, #351605 0%, #9b3f0c 36%, #f57c00 68%, #542207 100%);
+  background-size: 260% 260%;
+  animation: beam-gradient-flow 3.8s ease-in-out infinite;
+}
+
+.beam-aurora-overlay {
+  animation: beam-shimmer-drift 6.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-duo-ring,
+  .animate-duo-ring-delayed,
+  .beam-gradient-blue,
+  .beam-gradient-green,
+  .beam-gradient-orange,
+  .beam-aurora-overlay {
+    animation: none;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

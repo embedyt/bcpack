@@ -1,0 +1,7 @@
+{
+  "version": "1.2.0",
+  "minNativeVersion": "1.2",
+  "url": "https://github.com/embedyt/bc/releases/download/v1.2.0/beamcall-dist-1.2.0.zip",
+  "forceUpdate": false,
+  "patchNotes": "BeamCall v1.2: сервісні коди діалера, подвійне підтвердження зміни номера в Telegram і самостійні OTA-оновлення."
+}
